@@ -15,12 +15,23 @@ use function \is_array, \pack;
  */
 class AlienAdjustment implements Common\IBinaryEncodable {
 
+
     private const MIN_SCALE    = 1;
     private const MAX_SCALE    = 200;
     private const SCALE_FACTOR = 2.56; // Percentage to 8.8 fixed
     private const MIN_OFFSET   = -128;
     private const MAX_OFFSET   = 127;
     private string $sPayload   = '';
+
+    private const array SAS_PARAMS = [
+        'Width',
+        'Height',
+        'VertOffset',
+        'AuxXOffset',
+        'AuxYOffset',
+        'BulletXOffset',
+        'BulletYOffset',
+    ];
 
     public function __construct(
         stdClass $oSource,
@@ -30,40 +41,29 @@ class AlienAdjustment implements Common\IBinaryEncodable {
             throw new RuntimeException('AlienAdjustment cannot be empty');
         }
 
-        $iScaleWidth  = (int)($oSource->ScaleWidth ?? 100);
-        $this->assertScale($iScaleWidth, 'ScaleWidth');
-
-        $iScaleHeight = (int)($oSource->ScaleHeight ?? 100);
-        $this->assertScale($iScaleHeight, 'ScaleHeight');
-
-        $iVertOffset  = (int)($oSource->VertOffset ?? 0);
-        $this->assertOffset($iVertOffset, 'VertOffset');
-
-        $iAuxXOffset    = (int)($oSource->AuxXOffset ?? 0);
-        $this->assertOffset($iAuxXOffset, 'AuxXOffset');
-
-        $iAuxYOffset    = (int)($oSource->AuxYOffset ?? 0);
-        $this->assertOffset($iAuxYOffset, 'AuxYOffset');
-
-        $iBulletXOffset = (int)($oSource->BulletXOffset ?? 0);
-        $this->assertOffset($iBulletXOffset, 'BulletXOffset');
-
-        $iBulletYOffset = (int)($oSource->BulletYOffset ?? 0);
-        $this->assertOffset($iBulletYOffset, 'BulletYOffset');
-
-        $iScaleWidth  = (int)(self::SCALE_FACTOR * $iScaleWidth);
-        $iScaleHeight = (int)(self::SCALE_FACTOR * $iScaleHeight);
+        $aParams = [];
+        foreach (self::SAS_PARAMS as $sParamBase) {
+            $oParam =  Common\SASParameter::get($oSource, $sParamBase, 0);
+            if ($oParam->iMode === Common\SASParameter::MODE_SCALE) {
+                $this->assertScale($oParam->iValue, $sParamBase);
+                $oParam->iValue = (int)(self::SCALE_FACTOR * $oParam->iValue);
+            } else {
+                $this->assertOffset($oParam->iValue, $sParamBase);
+                $oParam->iValue &= 0xFF;
+            }
+            $aParams[$sParamBase] = ($oParam->iMode << 14)|$oParam->iValue;
+        }
 
         $this->sPayload = pack(
             self::PACK_WORD . self::PACK_MANY,
             $iAlienID,
-            $iScaleWidth,
-            $iScaleWidth,
-            $iVertOffset,
-            $iAuxXOffset,
-            $iAuxYOffset,
-            $iBulletXOffset,
-            $iBulletYOffset
+            $aParams['Width'],
+            $aParams['Height'],
+            $aParams['VertOffset'],
+            $aParams['AuxXOffset'],
+            $aParams['AuxYOffset'],
+            $aParams['BulletXOffset'],
+            $aParams['BulletYOffset']
         );
     }
 

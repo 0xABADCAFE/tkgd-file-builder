@@ -140,7 +140,10 @@ abstract class Builder {
 
         $oData = json_decode($sContents);
         if (empty($oData)) {
-            throw new RuntimeException('Unable to load source ' . $this->sSourcePath);
+            throw new RuntimeException(
+                'Unable to load source ' . $sSourcePath .
+                ', ' . json_last_error_msg()
+            );
         }
 
         if (!empty($oData->Import)) {
