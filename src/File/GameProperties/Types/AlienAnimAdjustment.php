@@ -11,10 +11,9 @@ use \stdClass;
 use function \is_array, \pack;
 
 /**
- * AlienAdjustment
+ * AlienAnimAdjustment
  */
-class AlienAdjustment implements Common\IBinaryEncodable {
-
+class AlienAnimAdjustment implements Common\IBinaryEncodable {
 
     private const MIN_SCALE    = 1;
     private const MAX_SCALE    = 200;
@@ -38,7 +37,7 @@ class AlienAdjustment implements Common\IBinaryEncodable {
         int $iAlienID
     ) {
         if (empty($oSource)) {
-            throw new RuntimeException('AlienAdjustment cannot be empty');
+            throw new RuntimeException('AlienAnimAdjustment cannot be empty');
         }
 
         $aParams = [];
@@ -75,7 +74,7 @@ class AlienAdjustment implements Common\IBinaryEncodable {
         if ($iValue < self::MIN_SCALE || $iValue > self::MAX_SCALE) {
             throw new RuntimeException(
                 sprintf(
-                    'AlienAdjustment.%s must be between %d and %d',
+                    'AlienAnimAdjustment.%s must be between %d and %d',
                     $sProperty,
                     self::MIN_SCALE,
                     self::MAX_SCALE
@@ -88,7 +87,7 @@ class AlienAdjustment implements Common\IBinaryEncodable {
         if ($iValue < self::MIN_OFFSET || $iValue > self::MAX_OFFSET) {
             throw new RuntimeException(
                 sprintf(
-                    'AlienAdjustment.%s must be between %d and %d',
+                    'AlienAnimAdjustment.%s must be between %d and %d',
                     $sProperty,
                     self::MIN_OFFSET,
                     self::MAX_OFFSET

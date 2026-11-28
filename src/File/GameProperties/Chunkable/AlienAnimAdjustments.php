@@ -9,27 +9,27 @@ use TKG\Mod\Common;
 use \stdClass;
 use \RuntimeException;
 
-class AlienAdjustments implements Common\IBinaryEncodable {
+class AlienAnimAdjustments implements Common\IBinaryEncodable {
 
     public const string IDENT = 'AADJ';
 
     public function __construct(
         private readonly array    $aAlienTypes,
-        private readonly stdClass $oAlienAdjustments
+        private readonly stdClass $oAlienAnimAdjustments
     ) {
 
     }
 
     public function toBinary(): string {
         $sData = '';
-        foreach ($this->oAlienAdjustments as $sAlienName => $oAlienAdjustmentDef) {
+        foreach ($this->oAlienAnimAdjustments as $sAlienName => $oAlienAnimAdjustmentDef) {
             $iAlienID = $this->aAlienTypes[$sAlienName] ??
                 throw new RuntimeException('Invalid Alien Name ' . $sAlienName);
-            $oAlienAdjustment = new Types\AlienAdjustment(
-                $oAlienAdjustmentDef,
+            $oAlienAnimAdjustment = new Types\AlienAnimAdjustment(
+                $oAlienAnimAdjustmentDef,
                 $iAlienID
             );
-            $sData .= $oAlienAdjustment->toBinary();
+            $sData .= $oAlienAnimAdjustment->toBinary();
         }
         return $sData;
     }
