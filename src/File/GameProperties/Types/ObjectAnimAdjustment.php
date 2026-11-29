@@ -16,8 +16,8 @@ use function \is_array, \pack;
  */
 class ObjectAnimAdjustment implements Common\IBinaryEncodable {
 
-    private const int   MIN_FRAME = 0;
-    private const int   MAX_FRAME = 19;
+    // Bitmask of allowed frame indexes 0-19
+    private const int   FRAME_MASK = 0x000FFFFF;
 
     private const int   CYCLE_DEFAULT = 0;
     private const int   CYCLE_ACTIVE  = (1 << 31);
@@ -50,7 +50,6 @@ class ObjectAnimAdjustment implements Common\IBinaryEncodable {
         $this->sPayload = '';
         foreach ($aSource as $oSource) {
 
-
             if (empty($oSource->Frames)) {
                 throw new RuntimeException('ObjectAnimAdjustment.Frames cannot be empty');
             }
@@ -61,13 +60,10 @@ class ObjectAnimAdjustment implements Common\IBinaryEncodable {
                 $iFrameMask = self::CYCLE_VALUES[$sCycle] ?? throw new RuntimeException('Invalid Cycle ' . $sCycle);
             }
 
-            // TODO make an array to mask a common utility
-            foreach ($oSource->Frames as $iFrame) {
-                if ($iFrame < self::MIN_FRAME || $iFrame > self::MAX_FRAME) {
-                    throw new RangeException('Frame index ' . $iFrame . ' out of range');
-                }
-                $iFrameMask |= (1 << $iFrame);
-            }
+            $iFrameMask |= Common\BitfieldParameter::fromArray(
+                $oSource->Frames,
+                self::FRAME_MASK
+            );
 
             $aParams = [];
             foreach (self::SAS_PARAMS as $sParamBase) {
