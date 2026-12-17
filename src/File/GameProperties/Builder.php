@@ -20,6 +20,7 @@ class Builder extends File\Builder {
     private const string SUBFORMAT_NAME = 'Game';
 
     private array $aAlienTypes             = [];
+    private array $aObjectTypes            = [];
     private array $aPlayerAmmoTypes        = [];
     private array $aPlayerSpecialAmmoTypes = [];
     private array $aPlayerWeaponTypes      = [];
@@ -82,6 +83,15 @@ class Builder extends File\Builder {
             $aChunks[] = $this->buildSpecialAmmoBonusesChunk($oGameProperties, $oRewardList);
         }
 
+        if (!empty($oGameProperties->AlienAnimAdjustments)) {
+            $aChunks[] = $this->buildAlienAnimAdjustmentsChunk($oGameProperties);
+        }
+
+        if (!empty($oGameProperties->ObjectAnimAdjustments)) {
+            $aChunks[] = $this->buildObjectAnimAdjustmentsChunk($oGameProperties);
+        }
+
+
         if (!empty($oGameProperties->WeaponAdjustments)) {
             $aChunks[] = $this->buildWeaponAdjustmentsChunk($oGameProperties);
         }
@@ -106,6 +116,13 @@ class Builder extends File\Builder {
         }
         $this->aAlienTypes = (array)$oLinkDefs->AlienTypes;
         printf("Got %d Alien Types\n", count($this->aAlienTypes));
+
+        if (empty($oLinkDefs->ObjectTypes)) {
+            throw new RuntimeException('ObjectTypes cannot be empty');
+        }
+        $this->aObjectTypes = (array)$oLinkDefs->ObjectTypes;
+        printf("Got %d Object Types\n", count($this->aObjectTypes));
+
         if (empty($oLinkDefs->PlayerAmmoTypes)) {
             throw new RuntimeException('PlayerAmmoTypes cannot be empty');
         }
@@ -171,6 +188,33 @@ class Builder extends File\Builder {
             )
         );
     }
+
+    private function buildAlienAnimAdjustmentsChunk(
+        stdClass $oGameProperties
+    ): File\Chunk {
+        echo "Processing Alien Anim Adjustments...\n";
+        return new File\Chunk(
+            Chunkable\AlienAnimAdjustments::IDENT,
+            new Chunkable\AlienAnimAdjustments(
+                $this->aAlienTypes,
+                $oGameProperties->AlienAnimAdjustments
+            )
+        );
+    }
+
+    private function buildObjectAnimAdjustmentsChunk(
+        stdClass $oGameProperties
+    ): File\Chunk {
+        echo "Processing Object Anim Adjustments...\n";
+        return new File\Chunk(
+            Chunkable\ObjectAnimAdjustments::IDENT,
+            new Chunkable\ObjectAnimAdjustments(
+                $this->aObjectTypes,
+                $oGameProperties->ObjectAnimAdjustments
+            )
+        );
+    }
+
 
     private function buildWeaponAdjustmentsChunk(
         stdClass $oGameProperties
