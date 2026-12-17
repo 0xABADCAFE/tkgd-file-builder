@@ -9,6 +9,9 @@ use TKG\Mod\Common;
 use \stdClass;
 use \RuntimeException;
 
+/**
+ * Encodes the main Achievements Chunk
+ */
 class Achievements implements Common\IBinaryEncodable {
 
     public const string IDENT = 'ACHV';

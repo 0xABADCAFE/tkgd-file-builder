@@ -49,6 +49,7 @@ const CLASS_MAP = [
   'TKG\\Mod\\File\\GameProperties\\Types\\SupplyQuantity' => '/File/GameProperties/Types/SupplyQuantity.php',
   'TKG\\Mod\\File\\GameProperties\\Types\\Reward' => '/File/GameProperties/Types/Reward.php',
   'TKG\\Mod\\File\\GameProperties\\Types\\AlienAnimAdjustment' => '/File/GameProperties/Types/AlienAnimAdjustment.php',
+  'TKG\\Mod\\File\\Common\\Chunkable\\BackdropAdjustment' => '/File/Shared/Chunkable/BackdropAdjustment.php',
   'TKG\\Mod\\File\\Header\\Section' => '/File/Header/Section.php',
   'TKG\\Mod\\File\\Header\\SubFormat' => '/File/Header/SubFormat.php',
   'TKG\\Mod\\File\\Header\\Version' => '/File/Header/Version.php',

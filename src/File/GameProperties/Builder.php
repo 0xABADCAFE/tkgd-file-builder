@@ -6,6 +6,8 @@ namespace TKG\Mod\File\GameProperties;
 
 use TKG\Mod\Common;
 use TKG\Mod\File;
+use TKG\Mod\File\Common\Chunkable\BackdropAdjustment;
+
 use \stdClass;
 use \RuntimeException;
 
@@ -73,6 +75,10 @@ class Builder extends File\Builder {
                 $oStringList,
                 $oHasher
             );
+        }
+
+        if (!empty($oGameProperties->DefaultBackdrop)) {
+            $aChunks[] = $this->buildDefaultBackdropChunk($oGameProperties);
         }
 
         if (!empty($oGameProperties->DefaultInventoryLimits)) {
@@ -158,6 +164,19 @@ class Builder extends File\Builder {
             )
         );
     }
+
+    private function buildDefaultBackdropChunk(
+        stdClass $oGameProperties,
+    ): File\Chunk {
+        echo "Processing Default Backdrop...\n";
+        return new File\Chunk(
+            BackdropAdjustment::IDENT,
+            new BackdropAdjustment(
+                $oGameProperties->DefaultBackdrop
+            )
+        );
+    }
+
 
     private function buildDefaultInventoryLimitsChunk(
         stdClass $oGameProperties,
