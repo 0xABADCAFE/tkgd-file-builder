@@ -102,6 +102,7 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
             $iCylOffset  = (int)($fTheta * self::RAD_TO_PROP * $iLogicalWidth);
             $aTable[$iX] = $iCylOffset - $iFlatOffset;
         }
+        print_r($aTable);
         return $aTable;
     }
 
@@ -111,9 +112,7 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
     private function buildColumnScaleLookup(int $iScreenW): array {
         $fCentreX = $iScreenW * 0.5;
         $aTable = [];
-
         $fParabola = 0.01 * $this->iParabola;
-
         for ($iX = 0; $iX <= $iScreenW/2; ++$iX) {
             $fDX = (float)$iX - $fCentreX;
             $fNormX  = ($fCentreX > 0.0) ? ($fDX / $fCentreX) : 0.0;
@@ -133,24 +132,36 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
         int   $iScreenH
     ): array {
         $aOffsetTable = [];
+        $aHorizTable = $this->buildColumnDisplacementLookup($iScreenW);
+
 
         $oByteList = new Common\ByteList(0);
-
         foreach ($this->buildColumnScaleLookup($iScreenW) as $iColumn => $fDelta) {
             $fDelta *= self::DEF_HEIGHT/$iScreenH;
             $fVert = self::DEF_HEIGHT - round($fDelta * $iScreenH);
             $sColumn = '';
+            $aColumn = [];
             for ($iRow = 0; $iRow < $iScreenH; ++$iRow, $fVert += $fDelta) {
-                $sColumn .= chr((int)round($fVert) - $iRow);
+                $iOffset = (int)round($fVert) - $iRow;
+                $aColumn[] = $iOffset;
+                $sColumn .= chr($iOffset);
             }
+            printf("%d => ", $iColumn); print_r($aColumn);
             $aOffsetTable[] = $oByteList->add($sColumn) >> 2;
         }
         return $aOffsetTable;
     }
 
+
+    /**
+     *
+     *
+     *
+     */
     public function toBinary(): string {
         $aTable = $this->buildProjectionData(self::SS_WIDTH, self::SS_HEIGHT);
         print_r($aTable);
+
         exit;
         return "ABADCAFE";
     }
