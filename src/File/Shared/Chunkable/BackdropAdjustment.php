@@ -102,7 +102,7 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
             $iCylOffset  = (int)($fTheta * self::RAD_TO_PROP * $iLogicalWidth);
             $aTable[$iX] = $iCylOffset - $iFlatOffset;
         }
-        print_r($aTable);
+        //print_r($aTable);
         return $aTable;
     }
 
@@ -139,19 +139,128 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
         foreach ($this->buildColumnScaleLookup($iScreenW) as $iColumn => $fDelta) {
             $fDelta *= self::DEF_HEIGHT/$iScreenH;
             $fVert = self::DEF_HEIGHT - round($fDelta * $iScreenH);
-            $sColumn = '';
             $aColumn = [];
             for ($iRow = 0; $iRow < $iScreenH; ++$iRow, $fVert += $fDelta) {
                 $iOffset = (int)round($fVert) - $iRow;
                 $aColumn[] = $iOffset;
-                $sColumn .= chr($iOffset);
             }
-            printf("%d => ", $iColumn); print_r($aColumn);
-            $aOffsetTable[] = $oByteList->add($sColumn) >> 2;
+            $sData = $this->encodeColumn($aColumn);
+            $aOffsetTable[] = (null === $sData) ? -1 : $oByteList->add($sData);
         }
         return $aOffsetTable;
     }
 
+    private function deltaEncodeColumn(array $aData): array {
+        $aDelta = [];
+        $iLast = 0;
+        foreach ($aData as $iValue) {
+            $iDelta = $iValue - $iLast;
+            $iLast = $iValue;
+            $aDelta[] = $iDelta;
+        }
+        return $aDelta;
+    }
+
+    private function encodeColumn(array $aData): ?string {
+        if (empty(array_filter($aData))) {
+            return null;
+        }
+        $aDelta  = $this->deltaEncodeColumn($aData);
+        $iBegin  = array_shift($aDelta);
+        $iSetBit = $this->isBitmapEncodable($aDelta);
+        if (null !== $iSetBit) {
+            $iSetBit <<= 4;
+            $iSetBit &= ~0xF;
+
+            $sData   = // chained
+            $sBitmap = $this->encodeBitmap($aDelta);
+            $sRLE    = $this->encodeRLEString($sBitmap);
+            $sSparse = $this->encodeSparseBitString($sBitmap);
+            if (strlen($sRLE) < strlen($sBitmap)) {
+                $iSetBit |= 1;
+                $sData = $sRLE;
+            }
+            if (strlen($sSparse) < strlen($sData)) {
+                $iSetBit &= ~0xF;
+                $iSetBit |= 2;
+                $sData = $sSparse;
+            }
+            $sEncoded = chr($iBegin) . chr($iSetBit & 0xFF) . $sData;
+            echo bin2hex($sBitmap), " => ", bin2hex($sEncoded), "\n";
+            return $sEncoded;
+        } else {
+            throw new Exception();
+        }
+    }
+
+    private function isBitmapEncodable($aData): ?int {
+        $aUnique = array_filter(array_keys(array_flip($aData)));
+        return (1 === count($aUnique)) ? reset($aUnique) : null;
+    }
+
+    private function encodeRLEString($sData): string {
+        $iLen = strlen($sData);
+        $iRun = 1;
+        $sLast = $sData[0];
+        $sOutput = '';
+        $sCurrent = '';
+        for ($i = 1; $i < $iLen; ++$i) {
+            $sCurrent = $sData[$i];
+            if ($sCurrent !== $sLast) {
+                $sOutput .= $sLast . chr($iRun);
+                $sLast = $sCurrent;
+                $iRun = 0;
+            }
+            ++$iRun;
+
+        }
+        if ($iRun > 0) {
+            $sOutput .= $sCurrent . chr($iRun);
+        }
+        return $sOutput;
+    }
+
+    private function encodeSparseBitString($sData): string {
+        $iLen    = strlen($sData);
+        $iBitPos = 0;
+        $sOutput = '';
+        for ($i = 0; $i < $iLen; ++$i) {
+            $iByte = ord($sData[$i]);
+            if ($iByte) {
+                for ($iByteBit = 128; $iByteBit > 0; $iByteBit >>= 1) {
+                    if ($iByte & $iByteBit) {
+                        $sOutput .= chr($iBitPos);
+                    }
+                    ++$iBitPos;
+                }
+            } else {
+                $iBitPos += 8;
+            }
+        }
+        return $sOutput . chr(0xFF);
+    }
+
+
+    private function encodeBitmap($aData): string {
+        $sString = '';
+        $iBitIndex = 128;
+        $iByte     = 0;
+        foreach ($aData as $iBit) {
+            if (0 !== $iBit) {
+                $iByte |= $iBitIndex;
+            }
+            $iBitIndex >>= 1;
+            if (0 === $iBitIndex) {
+                $sString .= chr($iByte);
+                $iByte = 0;
+                $iBitIndex = 128;
+            }
+        }
+        if (128 !== $iBitIndex) {
+            $sString .= chr($iByte);
+        }
+        return $sString;
+    }
 
     /**
      *
@@ -159,7 +268,7 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
      *
      */
     public function toBinary(): string {
-        $aTable = $this->buildProjectionData(self::SS_WIDTH, self::SS_HEIGHT);
+        $aTable = $this->buildProjectionData(self::FS_WIDTH, self::FS_HEIGHT);
         print_r($aTable);
 
         exit;
