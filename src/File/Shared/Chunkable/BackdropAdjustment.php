@@ -186,7 +186,7 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
                 $sData = $sSparse;
             }
             $sEncoded = chr($iBegin) . chr($iSetBit & 0xFF) . $sData;
-            echo bin2hex($sBitmap), " => ", bin2hex($sEncoded), "\n";
+            //echo bin2hex($sBitmap), " => ", bin2hex($sEncoded), "\n";
             return $sEncoded;
         } else {
             throw new Exception();
@@ -245,9 +245,15 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
         $sString = '';
         $iBitIndex = 128;
         $iByte     = 0;
+        $iZeroRun  = 0;
+        $aZeroRuns = [];
         foreach ($aData as $iBit) {
             if (0 !== $iBit) {
+                $aZeroRuns[$iZeroRun] = 1 + ($aZeroRuns[$iZeroRun] ?? 0);
+                $iZeroRun = 0;
                 $iByte |= $iBitIndex;
+            } else {
+                ++$iZeroRun;
             }
             $iBitIndex >>= 1;
             if (0 === $iBitIndex) {
@@ -256,9 +262,14 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
                 $iBitIndex = 128;
             }
         }
+
         if (128 !== $iBitIndex) {
             $sString .= chr($iByte);
         }
+
+        echo bin2hex($sString), " => ";
+        print_r($aZeroRuns);
+
         return $sString;
     }
 
@@ -269,7 +280,7 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
      */
     public function toBinary(): string {
         $aTable = $this->buildProjectionData(self::FS_WIDTH, self::FS_HEIGHT);
-        print_r($aTable);
+        //print_r($aTable);
 
         exit;
         return "ABADCAFE";
