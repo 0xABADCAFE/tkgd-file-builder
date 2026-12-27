@@ -30,13 +30,9 @@ class ZeroSpanBitArrayPacker extends BitArrayPacker {
         }
         // The most popular state will be assigned zero
         arsort($aStates);
-
         $aStates = array_keys($aStates);
-
         $oInitial = $this->initialEncode($aStates, $aData);
-
         $sData = '';
-
         foreach ($oInitial->aSpanTable as $iIndex => $sKey) {
             $sByte = chr(strlen((string)$sKey) - 1);
             $sData .= $sByte;
@@ -44,11 +40,8 @@ class ZeroSpanBitArrayPacker extends BitArrayPacker {
         foreach ($oInitial->aRunLengths as $aPair) {
             $sData .= chr(($aPair[0] << $this->iPatternShift) | $aPair[1]);
         }
-
+        $aStates['table'] = $oInitial->aSpanTable;
         $aStates['data'] = bin2hex($sData);
-
-        print_r($oInitial);
-
         return $aStates;
     }
 
@@ -56,7 +49,6 @@ class ZeroSpanBitArrayPacker extends BitArrayPacker {
     {
         $sBitmap = str_repeat('0', count($aData));
         $mOne    = $aStates[1];
-
         foreach ($aData as $i => $mBit) {
             if ((string)$mOne === (string)$mBit) {
                 $sBitmap[$i] = '1';
@@ -67,7 +59,6 @@ class ZeroSpanBitArrayPacker extends BitArrayPacker {
         $aMatches    = $aMatches[0];
         $iSpans      = count($aMatches);
         $aLookup     = array_flip(array_keys(array_flip($aMatches)));
-        print_r($aLookup);
         if (count($aLookup) > $this->iMaxPattern) {
             throw new RangeException('Too Many Patterns');
         }
@@ -77,13 +68,15 @@ class ZeroSpanBitArrayPacker extends BitArrayPacker {
         for ($i = 1; $i < $iSpans; ++$i) {
             $iIndex = $aLookup[$aMatches[$i]];
             if ($iLastIndex !== $iIndex) {
+                echo "Run of ", $iRun, "\n";
                 $aRunLengths[] = [$iLastIndex, $iRun];
                 $iRun = 0;
                 $iLastIndex = $iIndex;
             }
             ++$iRun;
             if ($iRun > $this->iMaxRepeats) {
-                throw new RangeException('Repetition size too long');
+                // TODO - don't fail, just start a new run of the same index!
+                throw new RangeException('Repetition size too long ' . $iRun);
             }
         }
         if ($iRun > 0) {
