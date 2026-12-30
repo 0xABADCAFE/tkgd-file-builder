@@ -38,7 +38,7 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
 
     public const float RAD_TO_PROP  = 1.0/(2.0 * M_PI);
 
-    private int $iWidth;
+    private int $iImageWidth;
     private int $iFieldOfView;
     private int $iRepeat;
     private int $iParabola;
@@ -47,16 +47,16 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
         private readonly stdClass $oBackdrop
     ) {
         // Width must be between min, max and a multiple of 8
-        $iWidth = (int)($oBackdrop->Width ?? throw new RuntimeException('Missing required Width parameter'));
+        $iImageWidth = (int)($oBackdrop->Width ?? throw new RuntimeException('Missing required Width parameter'));
         if (
-            $iWidth < self::MIN_WIDTH ||
-            $iWidth > self::MAX_WIDTH ||
-            ($iWidth & (self::WIDTH_STEP - 1))
+            $iImageWidth < self::MIN_WIDTH ||
+            $iImageWidth > self::MAX_WIDTH ||
+            ($iImageWidth & (self::WIDTH_STEP - 1))
         ) {
-            throw new RuntimeException('Invalid Width ' . $iWidth);
+            throw new RuntimeException('Invalid Width ' . $iImageWidth);
         }
-        $this->iWidth = $iWidth;
-        $this->iRepeat   = (int)round(self::MAX_WIDTH / $iWidth);
+        $this->iImageWidth = $iImageWidth;
+        $this->iRepeat   = (int)round(self::MAX_WIDTH / $iImageWidth);
 
         $iFieldOfView = (int)($oBackdrop->HorizFOV ?? self::DEF_FOV);
         if (
@@ -75,214 +75,112 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
             throw new RuntimeException('Invalid Parabola ' . $iParabola);
         }
         $this->iParabola = $iParabola;
-
-    }
-
-    private static function quantiseAngle(float $fValue): int {
-        return 2 * (int)round($fValue * 0.5);
     }
 
     /**
-     * Builds a half-screen lookup (columns 0 - N/2)
+     * Builds the 8-bit per-pixel displacement (relative to the raster grid) for the left half
+     * of the render array. Trailing zeroes are truncated and the first element contains the
+     * count.
      *
-     * @return array<int> - N/2 column projection offsets for the left side
+     * return array<int<0,255>>
      */
     private function buildColumnDisplacementLookup(int $iScreenW): array {
 
-        $iLogicalWidth = $this->iWidth * $this->iRepeat; // Source image * repeat
+        $iLogicalWidth = $this->iImageWidth * $this->iRepeat; // Source image * repeat
         $fCentreX      = $iScreenW * 0.5;
         $iCentreX      = (int)$fCentreX;
         $fHalfFOV      = deg2rad($this->iFieldOfView * 0.5);
         $fDistToPlane  = $fCentreX / tan($fHalfFOV);
-        $aTable = [];
+        $aTable = [0];
         for ($iX = 0; $iX <= $iScreenW/2; ++$iX) {
             $fDX = (float)$iX - $fCentreX;
             $fTheta = atan($fDX / $fDistToPlane);
             $iFlatOffset = $iX - $iCentreX;
             $iCylOffset  = (int)($fTheta * self::RAD_TO_PROP * $iLogicalWidth);
-            $aTable[$iX] = $iCylOffset - $iFlatOffset;
+            $iDelta      = $iCylOffset - $iFlatOffset;
+            $aTable[] = $iDelta & 0xFF;
         }
-        //print_r($aTable);
+
+        // Don't encode the trailing zeroes
+        while (0 === end($aTable)) {
+            array_pop($aTable);
+        }
+        $aTable[0] = count($aTable);
         return $aTable;
     }
 
     /**
-     * Builds a half-screen lookup (columns 0 - N/2)
+     * Builds the 16-bit fixed-point column scale lookup for the left half of the render area.
+     * Where the scale is 1.0 or the overall scale is too small to move any pixels in the column
+     * the resulting factor is zero and omitted. Since the curve approaches zero at the centre
+     * column, only the trailing values can be zero and therefore omitted.
+     *
+     * The first element in the array contains the count of nonzero values.
+     *
+     * @return array<int<0,65535>>
      */
-    private function buildColumnScaleLookup(int $iScreenW): array {
+    private function buildColumnScaleLookup(int $iScreenW, int $iScreenH): array {
         $fCentreX = $iScreenW * 0.5;
-        $aTable = [];
+        $aTable = [0];
         $fParabola = 0.01 * $this->iParabola;
         for ($iX = 0; $iX <= $iScreenW/2; ++$iX) {
             $fDX = (float)$iX - $fCentreX;
             $fNormX  = ($fCentreX > 0.0) ? ($fDX / $fCentreX) : 0.0;
             $fScale  = 1.0 + $fParabola * $fNormX * $fNormX;
-            $aTable[$iX] = 1.0 / $fScale;
+            $iFixed  = (int)round(65536.0 / $fScale);
+            if (
+                (($iFixed * $iScreenH + 32768) >> 16) !== $iScreenH
+            ) {
+                $aTable[] = $iFixed;
+            }
         }
-
+        $aTable[0] = count($aTable) - 1;
         return $aTable;
     }
 
     /**
-     * Assumes even screen width and height divisible by 4. Generates
      *
      */
     private function buildProjectionData(
         int   $iScreenW,
         int   $iScreenH
-    ): array {
-        $aOffsetTable = [];
+    ): string {
         $aHorizTable = $this->buildColumnDisplacementLookup($iScreenW);
+        $aVertTable  = $this->buildColumnScaleLookup($iScreenW, $iScreenH);
+        $sData =
+            pack('nn', $iScreenW, $iScreenH) .
+            pack('n*', ...$aVertTable) .
+            pack('C*', ...$aHorizTable);
 
-
-        $oByteList = new Common\ByteList(0);
-        foreach ($this->buildColumnScaleLookup($iScreenW) as $iColumn => $fDelta) {
-            $fDelta *= self::DEF_HEIGHT/$iScreenH;
-            $fVert = self::DEF_HEIGHT - round($fDelta * $iScreenH);
-            $aColumn = [];
-            for ($iRow = 0; $iRow < $iScreenH; ++$iRow, $fVert += $fDelta) {
-                $iOffset = (int)round($fVert) - $iRow;
-                $aColumn[] = $iOffset;
-            }
-            $sData = $this->encodeColumn($aColumn);
-            $aOffsetTable[] = (null === $sData) ? -1 : $oByteList->add($sData);
-        }
-        return $aOffsetTable;
-    }
-
-    private function deltaEncodeColumn(array $aData): array {
-        $aDelta = [];
-        $iLast = 0;
-        foreach ($aData as $iValue) {
-            $iDelta = $iValue - $iLast;
-            $iLast = $iValue;
-            $aDelta[] = $iDelta;
-        }
-        return $aDelta;
-    }
-
-    private function encodeColumn(array $aData): ?string {
-        if (empty(array_filter($aData))) {
-            return null;
-        }
-        $aDelta  = $this->deltaEncodeColumn($aData);
-        $iBegin  = array_shift($aDelta);
-        $iSetBit = $this->isBitmapEncodable($aDelta);
-        if (null !== $iSetBit) {
-            $iSetBit <<= 4;
-            $iSetBit &= ~0xF;
-
-            $sData   = // chained
-            $sBitmap = $this->encodeBitmap($aDelta);
-            $sRLE    = $this->encodeRLEString($sBitmap);
-            $sSparse = $this->encodeSparseBitString($sBitmap);
-            if (strlen($sRLE) < strlen($sBitmap)) {
-                $iSetBit |= 1;
-                $sData = $sRLE;
-            }
-            if (strlen($sSparse) < strlen($sData)) {
-                $iSetBit &= ~0xF;
-                $iSetBit |= 2;
-                $sData = $sSparse;
-            }
-            $sEncoded = chr($iBegin) . chr($iSetBit & 0xFF) . $sData;
-            //echo bin2hex($sBitmap), " => ", bin2hex($sEncoded), "\n";
-            return $sEncoded;
-        } else {
-            throw new Exception();
-        }
-    }
-
-    private function isBitmapEncodable($aData): ?int {
-        $aUnique = array_filter(array_keys(array_flip($aData)));
-        return (1 === count($aUnique)) ? reset($aUnique) : null;
-    }
-
-    private function encodeRLEString($sData): string {
-        $iLen = strlen($sData);
-        $iRun = 1;
-        $sLast = $sData[0];
-        $sOutput = '';
-        $sCurrent = '';
-        for ($i = 1; $i < $iLen; ++$i) {
-            $sCurrent = $sData[$i];
-            if ($sCurrent !== $sLast) {
-                $sOutput .= $sLast . chr($iRun);
-                $sLast = $sCurrent;
-                $iRun = 0;
-            }
-            ++$iRun;
-
-        }
-        if ($iRun > 0) {
-            $sOutput .= $sCurrent . chr($iRun);
-        }
-        return $sOutput;
-    }
-
-    private function encodeSparseBitString($sData): string {
-        $iLen    = strlen($sData);
-        $iBitPos = 0;
-        $sOutput = '';
-        for ($i = 0; $i < $iLen; ++$i) {
-            $iByte = ord($sData[$i]);
-            if ($iByte) {
-                for ($iByteBit = 128; $iByteBit > 0; $iByteBit >>= 1) {
-                    if ($iByte & $iByteBit) {
-                        $sOutput .= chr($iBitPos);
-                    }
-                    ++$iBitPos;
-                }
-            } else {
-                $iBitPos += 8;
-            }
-        }
-        return $sOutput . chr(0xFF);
-    }
-
-
-    private function encodeBitmap($aData): string {
-        $sString = '';
-        $iBitIndex = 128;
-        $iByte     = 0;
-        $iZeroRun  = 0;
-        $aZeroRuns = [];
-        foreach ($aData as $iBit) {
-            if (0 !== $iBit) {
-                $aZeroRuns[$iZeroRun] = 1 + ($aZeroRuns[$iZeroRun] ?? 0);
-                $iZeroRun = 0;
-                $iByte |= $iBitIndex;
-            } else {
-                ++$iZeroRun;
-            }
-            $iBitIndex >>= 1;
-            if (0 === $iBitIndex) {
-                $sString .= chr($iByte);
-                $iByte = 0;
-                $iBitIndex = 128;
-            }
+        // Pad to even
+        if (strlen($sData) & 1) {
+            $sData .= "\0";
         }
 
-        if (128 !== $iBitIndex) {
-            $sString .= chr($iByte);
-        }
-
-        echo bin2hex($sString), " => ";
-        print_r($aZeroRuns);
-
-        return $sString;
+        return $sData;
     }
 
     /**
      *
      *
-     *
      */
     public function toBinary(): string {
-        $aTable = $this->buildProjectionData(self::FS_WIDTH, self::FS_HEIGHT);
-        //print_r($aTable);
+        $sFullScreen  = $this->buildProjectionData(self::FS_WIDTH, self::FS_HEIGHT);
+        $sSmallScreen = $this->buildProjectionData(self::SS_WIDTH, self::SS_HEIGHT);
 
-        exit;
-        return "ABADCAFE";
+        $sPrologue = pack(
+            'n*',
+            $this->iImageWidth,
+            self::DEF_HEIGHT,
+            $this->iRepeat,
+            $this->iFieldOfView,
+            strlen($sFullScreen)
+        );
+
+        $sData = $sPrologue . $sFullScreen . $sSmallScreen;
+
+        //echo bin2hex($sData), "\n";
+
+        return $sData;
     }
 }
