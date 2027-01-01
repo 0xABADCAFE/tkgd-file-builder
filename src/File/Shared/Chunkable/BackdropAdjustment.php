@@ -123,19 +123,43 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
         $fCentreX = $iScreenW * 0.5;
         $aTable = [0];
         $fParabola = 0.01 * $this->iParabola;
+        $sPrevious = '';
         for ($iX = 0; $iX <= $iScreenW/2; ++$iX) {
             $fDX = (float)$iX - $fCentreX;
             $fNormX  = ($fCentreX > 0.0) ? ($fDX / $fCentreX) : 0.0;
             $fScale  = 1.0 + $fParabola * $fNormX * $fNormX;
             $iFixed  = (int)round(65536.0 / $fScale);
-            if (
-                (($iFixed * $iScreenH + 32768) >> 16) !== $iScreenH
-            ) {
+
+            $sReconstructed = $this->testGenerateColumn($iFixed, $iScreenH);
+            if (null === $sReconstructed) {
+                // We are done if the generation is all zero as we have reached 1:1 scale
+                break;
+            } else if ($sReconstructed === $sPrevious) {
+                // Signals deduplicaton. None detected.
+                $aTable[] = 1;
+            } else {
                 $aTable[] = $iFixed;
+                $sPrevious = $sReconstructed;
             }
         }
         $aTable[0] = count($aTable) - 1;
         return $aTable;
+    }
+
+    /**
+     * Generates a binary string for column deduplicaton purposes
+     */
+    private function testGenerateColumn(int $iFixed, int $iScreenH): ?string {
+        $sReconstructed = '';
+        $iRun = 0;
+        $iCheckZero = 0;
+        for ($i = $iScreenH; $i >= 0; --$i) {
+            $iReconstructed = ($iScreenH - (($iRun + 32768) >> 16)) - $i;
+            $iCheckZero |= $iReconstructed;
+            $sReconstructed .= chr($iReconstructed & 0xFF);
+            $iRun += $iFixed;
+        }
+        return 0 === $iCheckZero ? null : $sReconstructed;
     }
 
     /**
@@ -165,7 +189,7 @@ class BackdropAdjustment implements Common\IBinaryEncodable {
      *
      */
     public function toBinary(): string {
-        $sFullScreen  = $this->buildProjectionData(self::FS_WIDTH, self::FS_HEIGHT);
+        $sFullScreen  = $this->buildProjectionData(self::SS_WIDTH, self::SS_HEIGHT);
         $sSmallScreen = $this->buildProjectionData(self::SS_WIDTH, self::SS_HEIGHT);
 
         $sPrologue = pack(
